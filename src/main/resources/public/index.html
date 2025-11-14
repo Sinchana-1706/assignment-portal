@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Upload Assignment</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f8f8fb; margin: 0; padding: 24px; }
+        h2, h3 { color: #224488; }
+        form { background: #fff; padding: 18px 24px; border-radius: 8px; box-shadow: 0 2px 8px #e0e0e0; max-width: 475px; margin-bottom: 15px; }
+        label { font-weight: 500; margin-bottom: 6px; display: block; }
+        input[type="text"], input[type="file"], select { width: 95%; margin-bottom: 12px; padding: 7px; border: 1px solid #bbb; border-radius: 4px; }
+        button { padding: 7px 16px; background: #2878e3; color: #fff; border: none; border-radius: 4px; margin-top: 4px; cursor: pointer; font-weight: bold; }
+        button:hover { background: #1754a1; }
+        table { margin-top: 10px; border-collapse: collapse; width: 80%; }
+        th, td { border: 1px solid #ccc; padding: 8px 14px; text-align: left; }
+        th { background: #e5eefd; color: #2878e3; }
+        tr:nth-child(even) { background: #f1f6fb; }
+        #output { margin: 14px 0; color: #008080; font-weight: bold; }
+        #reminders { background: #fffbe7; padding: 10px 16px; border-radius: 5px; margin-top: 10px; width: 78%; color: #bb6b00; }
+        a { color: #2878e3; text-decoration: underline; }
+    </style>
+</head>
+<body>
+<h2>Upload Assignment</h2>
+<form id="uploadForm" enctype="multipart/form-data">
+    <label>Assignment:</label>
+    <select id="assignmentId" name="assignmentId" required></select>
+    <label>Student Name:</label>
+    <input type="text" name="studentName" required>
+    <label>
+      Roll No 
+      <span style="font-size:smaller">
+        (Format: VTU USN e.g., 4CB21CS087)
+      </span>:
+    </label>
+    <input type="text" name="rollNo" 
+           pattern="^[1-4][A-Z]{2}\d{2}[A-Z]{2}\d{3}$" 
+           title="VTU USN Format: [Zone][College][Year][Branch][Number] (e.g., 4CB21CS087)"
+           required>
+    <label>Choose Assignment File:</label>
+    <input type="file" name="file" required>
+    <button type="submit">Upload File</button>
+</form>
+<div id="output"></div>
+
+<h3>Available Assignments</h3>
+<table id="assignTable">
+    <tr>
+        <th>Title</th>
+        <th>Due Date</th>
+        <th>Question</th>
+    </tr>
+</table>
+
+<div id="reminders"></div>
+
+<h3>Your Submissions & Obtained Marks</h3>
+<table id="myMarksTable">
+    <tr>
+        <th>Title</th>
+        <th>Obtained Marks</th>
+        <th>Remarks</th>
+        <th>Due Date</th>
+    </tr>
+</table>
+
+<script>
+async function loadAssignments() {
+    let resp = await fetch("/assignments");
+    let data = await resp.json();
+    let sel = document.getElementById("assignmentId");
+    sel.innerHTML = "";
+    let table = document.getElementById("assignTable");
+    table.innerHTML = "<tr><th>Title</th><th>Due Date</th><th>Question</th></tr>";
+    for(let a of data) {
+        sel.innerHTML += `<option value="${a.id}">${a.title} (Due: ${a.dueDate})</option>`;
+        table.innerHTML += `<tr><td>${a.title}</td><td>${a.dueDate}</td>
+        <td><a href='/${a.questionFilePath}' target='_blank'>Download</a></td></tr>`;
+    }
+}
+
+async function showReminders() {
+    let resp = await fetch("/reminders");
+    let reminders = await resp.json();
+    let html = "<b>Upcoming Deadlines:</b><ul>";
+    for (let r of reminders) {
+        html += `<li>Assignment: ${r.assignment} - Due: ${r.dueDate}</li>`;
+    }
+    html += "</ul>";
+    document.getElementById("reminders").innerHTML = html;
+}
+
+async function showMyMarks() {
+    const rollInput = document.querySelector("[name=rollNo]");
+    const rollNo = rollInput.value.trim();
+    if (!rollNo.match(/^[1-4][A-Z]{2}\d{2}[A-Z]{2}\d{3}$/)) return;
+    let resp = await fetch("/my-submissions?rollNo=" + encodeURIComponent(rollNo));
+    let data = await resp.json();
+    let table = document.getElementById("myMarksTable");
+    table.innerHTML = "<tr><th>Title</th><th>Obtained Marks</th><th>Remarks</th><th>Due Date</th></tr>";
+    for(let s of data) {
+        table.innerHTML += `<tr>
+          <td>${s.title}</td>
+          <td>${s.marks || ''}</td>
+          <td>${s.remarks || ''}</td>
+          <td>${s.dueDate}</td>
+        </tr>`;
+    }
+}
+
+document.querySelector("[name=rollNo]").addEventListener("input", showMyMarks);
+
+document.getElementById("uploadForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    let res = await fetch("/upload", {method:"POST", body:formData});
+    let data = await res.json();
+    document.getElementById("output").innerText = data.message;
+    showMyMarks(); // Refresh after upload
+};
+
+loadAssignments();
+showReminders();
+</script>
+</body>
+</html>

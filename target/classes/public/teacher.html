@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Teacher Dashboard</title>
+<style>
+body { font-family: Arial, sans-serif; background: #f8f8fb; margin: 0; padding: 24px; }
+h2, h3 { color: #8920aa; }
+form { background: #fff; padding: 18px 24px; border-radius: 8px; box-shadow: 0 2px 8px #e0e0e0; max-width: 525px; }
+label { font-weight: bold; margin-bottom: 6px; display: block; }
+input[type="text"], input[type="date"], input[type="file"], select { width: 96%; margin-bottom: 12px; padding: 7px; border: 1px solid #bbb; border-radius: 4px; }
+button { padding: 7px 16px; background: #8920aa; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+button:hover { background: #4e1662; }
+table { margin: 10px 0; border-collapse: collapse; width: 92%; }
+th, td { border: 1px solid #ccc; padding: 8px 14px; text-align: left; vertical-align: middle; }
+th { background: #fbe7ff; color: #8920aa; }
+tr:nth-child(even) { background: #f7f7fa;}
+a { color: #2878e3; text-decoration: underline; }
+.evalForm input { width: 70px; margin-right: 8px }
+</style>
+</head>
+<body>
+<h2>Teacher Dashboard</h2>
+<form id="addAssignmentForm" enctype="multipart/form-data">
+    <h3>Add Assignment</h3>
+    <label>Title:</label>
+    <input name="title" required> 
+    <label>Due Date:</label>
+    <input name="dueDate" type="date" required>
+    <label>Question File:</label>
+    <input name="questionFile" type="file" required>
+    <button type="submit">Add Assignment</button>
+</form>
+<hr>
+<h3>Assignments & Submission Counts</h3>
+<table id="assignTable">
+    <tr>
+        <th>Title</th>
+        <th>Due Date</th>
+        <th>Question</th>
+        <th>Submissions</th>
+    </tr>
+</table>
+<hr>
+<h3>All Submissions</h3>
+<table id="subsTable">
+<tr>
+    <th>Assignment</th>
+    <th>Student</th>
+    <th>Roll No</th>
+    <th>File</th>
+    <th>Marks</th>
+    <th>Remarks</th>
+    <th>Evaluate</th>
+</tr>
+</table>
+<script>
+let assignments = [];
+async function refreshAssignments() {
+    let respA = await fetch("/assignments");
+    assignments = await respA.json();
+    let respS = await fetch("/submissions");
+    let subs = await respS.json();
+
+    let counts = {};
+    for(let a of assignments) counts[a.id] = 0;
+    for(let s of subs) if(counts[s.assignmentId]!==undefined) counts[s.assignmentId]++;
+
+    let table = document.getElementById("assignTable");
+    table.innerHTML = "<tr><th>Title</th><th>Due Date</th><th>Question</th><th>Submissions</th></tr>";
+    for(let a of assignments){
+       table.innerHTML += `<tr>
+         <td>${a.title}</td>
+         <td>${a.dueDate}</td>
+         <td>${a.questionFilePath ? `<a href='/${a.questionFilePath}' target='_blank'>Download Question</a>` : "No file"}</td>
+         <td>${counts[a.id]}</td>
+       </tr>`;
+    }
+}
+
+async function refreshSubs() {
+    let respS = await fetch("/submissions");
+    let subs = await respS.json();
+    let atab = {}; for (let a of assignments) atab[a.id] = a.title;
+    let html = "";
+    for(let s of subs){
+        html += `<tr>
+        <td>${atab[s.assignmentId] || s.assignmentId}</td>
+        <td>${s.studentName}</td>
+        <td>${s.rollNo}</td>
+        <td><a href='/${s.filePath}' target='_blank'>File</a></td>
+        <td>${s.marks}</td>
+        <td>${s.remarks}</td>
+        <td>
+          <form class='evalForm'>
+            <input type='hidden' name='studentName' value='${s.studentName}'>
+            <input type='hidden' name='assignmentId' value='${s.assignmentId}'>
+            <input name='marks' value='${s.marks}' size=2 placeholder='Marks'>
+            <input name='remarks' value='${s.remarks}' placeholder='Remarks'>
+            <button type='submit'>Update</button>
+          </form>
+        </td></tr>`;
+    }
+    document.getElementById("subsTable").innerHTML = `<tr>
+    <th>Assignment</th><th>Student</th><th>Roll No</th><th>File</th><th>Marks</th><th>Remarks</th><th>Evaluate</th>
+    </tr>` + html;
+
+    for(let form of document.querySelectorAll('.evalForm')) {
+        form.onsubmit = async function(e){
+            e.preventDefault();
+            let fd = new FormData(form);
+            await fetch("/evaluate", {method:"POST", body:new URLSearchParams(fd)});
+            refreshSubs();
+            refreshAssignments();
+        }
+    }
+}
+
+document.getElementById("addAssignmentForm").onsubmit = async (e)=>{
+    e.preventDefault();
+    let fd = new FormData(e.target);
+    await fetch("/add-assignment", {method:"POST", body: fd});
+    e.target.reset();
+    await refreshAssignments();
+    refreshSubs();
+}
+
+async function refreshEverything() {
+    await refreshAssignments();
+    await refreshSubs();
+}
+refreshEverything();
+</script>
+</body>
+</html>
